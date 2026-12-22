@@ -1,4 +1,4 @@
-// Chrona In-Page Studio Overlay (v1.4.0)
+// Chrona In-Page Studio Overlay (v1.4.1)
 // Shadow DOM & Trusted Types safe (zero innerHTML), Dark Mode adaptive, accessible.
 window.ChronaStudioUI = (function () {
   let host = null;
@@ -11,9 +11,11 @@ window.ChronaStudioUI = (function () {
   let activeTab = 'look';
   let openSection = 'cards';
   let carouselOffset = 0;
+  let lastBodyScrollTop = 0;
   let shareMessage = '';
   let shareIsError = false;
   let photoMessage = '';
+  let storageError = '';
   let importDraft = '';
   let toolbarBtnRef = null;
   let resizeBound = false;
@@ -394,7 +396,7 @@ window.ChronaStudioUI = (function () {
         ])
       )),
       sliderField('Corner radius', curRadius, 0, 20, 1, (v) => v + 'px', (v, skip) => onUpdate({ cornerRadius: v }, skip)),
-      sliderField('Card opacity', Math.round((state.cardOpacity ?? 0.92) * 100), 45, 100, 2, (v) => v + '%', (v, skip) => onUpdate({ cardOpacity: v / 100 }, skip)),
+      sliderField('Card opacity', Math.round((state.cardOpacity ?? 0.92) * 100), 45, 100, 1, (v) => v + '%', (v, skip) => onUpdate({ cardOpacity: v / 100 }, skip)),
       toggleRow('Soft shadow', Boolean(state.softShadow), (v) => onUpdate({ softShadow: v })),
       toggleRow('Outlined style', Boolean(state.outlined), (v) => onUpdate({ outlined: v })),
       sliderField('Event title size', state.eventTitleSize ?? 12, 10, 16, 0.5, (v) => v + 'px', (v, skip) => onUpdate({ eventTitleSize: v }, skip)),
@@ -474,12 +476,14 @@ window.ChronaStudioUI = (function () {
           el('button', { type: 'button', className: 'seg-btn' + (state.weekHourHeight === px ? ' active' : ''), onClick: () => onUpdate({ weekHourHeight: px }) }, lbl)
         )),
         sliderField('Hour height', state.weekHourHeight || 56, 36, 120, 2, (v) => v + 'px', (v, skip) => onUpdate({ weekHourHeight: v }, skip)),
+        toggleRow('Alt + wheel zoom', state.mouseWheelZoom !== false, (v) => onUpdate({ mouseWheelZoom: v })),
       ]),
       accordion('grid', 'Weekends & time line', state.showWeekends === false ? 'Hidden' : 'Visible', [
         toggleRow('Show weekends', state.showWeekends !== false, (v) => onUpdate({ showWeekends: v })),
         sliderField('Weekend tint', Math.round((state.weekendTintOpacity ?? 0.06) * 100), 0, 25, 1, (v) => v + '%', (v, skip) => onUpdate({ weekendTintOpacity: v / 100 }, skip)),
+        sliderField('Grid lines', Math.round((state.gridLineOpacity ?? 0.6) * 100), 20, 100, 5, (v) => v + '%', (v, skip) => onUpdate({ gridLineOpacity: v / 100 }, skip)),
         toggleRow('Dim past events', Boolean(state.pastEventDimming), (v) => onUpdate({ pastEventDimming: v })),
-        state.pastEventDimming ? sliderField('Past opacity', Math.round((state.pastEventOpacity ?? 0.56) * 100), 25, 90, 5, (v) => v + '%', (v, skip) => onUpdate({ pastEventOpacity: v / 100 }, skip)) : null,
+        state.pastEventDimming ? sliderField('Past opacity', Math.round((state.pastEventOpacity ?? 0.56) * 100), 25, 90, 1, (v) => v + '%', (v, skip) => onUpdate({ pastEventOpacity: v / 100 }, skip)) : null,
         el('div', { className: 'color-row' }, [el('span', {}, 'Current-time line color'), lineColorPick]),
         sliderField('Line thickness', state.currentTimeThickness ?? 2, 1, 5, 1, (v) => v + 'px', (v, skip) => onUpdate({ currentTimeThickness: v }, skip)),
         toggleRow('Time-line glow', Boolean(state.currentTimeGlow), (v) => onUpdate({ currentTimeGlow: v })),
@@ -558,6 +562,12 @@ window.ChronaStudioUI = (function () {
 
   function render() {
     if (!contentRoot) return;
+    // Preserve exact scroll position across re-renders so toggling controls near the bottom NEVER jumps to the top
+    const prevBody = contentRoot.querySelector('.body');
+    if (prevBody) lastBodyScrollTop = prevBody.scrollTop;
+    const prevStrip = contentRoot.querySelector('.preset-strip');
+    if (prevStrip) carouselOffset = prevStrip.scrollLeft;
+
     clearNode(contentRoot);
 
     const isDark = window.ChronaStyleManager && window.ChronaStyleManager.isDark(state);
@@ -579,6 +589,13 @@ window.ChronaStudioUI = (function () {
     applyToolbarPosition(btn);
     contentRoot.appendChild(btn);
 
+    const bodyNodes = activeTab === 'look' ? buildLookContent() : buildLayoutContent();
+    if (storageError) {
+      bodyNodes.unshift(el('p', { className: 'note err', role: 'alert', style: { marginBottom: '8px' } }, storageError));
+    }
+    const bodyEl = el('div', { className: 'body' }, bodyNodes);
+    bodyEl.addEventListener('scroll', () => { lastBodyScrollTop = bodyEl.scrollTop; });
+
     const panel = el('div', { className: 'panel ' + dock + (isDark ? ' dark' : '') + (isOpen ? '' : ' hidden'), role: 'dialog', 'aria-label': 'Chrona Studio' }, [
       el('div', { className: 'header' }, [
         el('div', { className: 'brand' }, [
@@ -591,16 +608,17 @@ window.ChronaStudioUI = (function () {
         ]),
       ]),
       el('div', { className: 'top-tabs', role: 'tablist' }, [
-        el('button', { type: 'button', role: 'tab', 'aria-selected': String(activeTab === 'look'), className: 'top-tab' + (activeTab === 'look' ? ' active' : ''), onClick: () => { activeTab = 'look'; openSection = 'cards'; render(); } }, 'Look'),
-        el('button', { type: 'button', role: 'tab', 'aria-selected': String(activeTab === 'layout'), className: 'top-tab' + (activeTab === 'layout' ? ' active' : ''), onClick: () => { activeTab = 'layout'; openSection = 'hours'; render(); } }, 'Layout'),
+        el('button', { type: 'button', role: 'tab', 'aria-selected': String(activeTab === 'look'), className: 'top-tab' + (activeTab === 'look' ? ' active' : ''), onClick: () => { activeTab = 'look'; openSection = 'cards'; lastBodyScrollTop = 0; render(); } }, 'Look'),
+        el('button', { type: 'button', role: 'tab', 'aria-selected': String(activeTab === 'layout'), className: 'top-tab' + (activeTab === 'layout' ? ' active' : ''), onClick: () => { activeTab = 'layout'; openSection = 'hours'; lastBodyScrollTop = 0; render(); } }, 'Layout'),
       ]),
-      el('div', { className: 'body' }, activeTab === 'look' ? buildLookContent() : buildLayoutContent()),
+      bodyEl,
       el('div', { className: 'footer' }, [
         el('span', {}, ['Toggle: ', el('span', { className: 'kbd' }, 'Alt+S')]),
         el('button', { type: 'button', className: 'link-btn', style: { color: accent }, onClick: () => onResetAll && onResetAll() }, 'Reset all'),
       ]),
     ]);
     contentRoot.appendChild(panel);
+    bodyEl.scrollTop = lastBodyScrollTop;
   }
 
   return {
@@ -614,7 +632,7 @@ window.ChronaStudioUI = (function () {
 
       host = document.createElement('div');
       host.id = 'chrona-studio-host';
-      host.setAttribute('data-chrona-version', '1.4.0');
+      host.setAttribute('data-chrona-version', '1.4.1');
       shadow = host.attachShadow({ mode: 'open' });
       const style = document.createElement('style');
       style.textContent = PANEL_CSS;
@@ -630,6 +648,10 @@ window.ChronaStudioUI = (function () {
         ensureToolbarButton();
         return;
       }
+      render();
+    },
+    setStorageError(msg) {
+      storageError = msg || '';
       render();
     },
     ensureToolbarButton,

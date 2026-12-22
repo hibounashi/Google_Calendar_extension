@@ -1,4 +1,4 @@
-import React, { useMemo } from 'react';
+import React, { useEffect, useMemo, useRef } from 'react';
 import {
   ChevronLeft,
   ChevronRight,
@@ -36,6 +36,7 @@ interface CalendarPreviewProps {
   events: DemoEvent[];
   onToggleStudio: () => void;
   onToggleCleanView: () => void;
+  onZoomHourHeight?: (nextHeight: number) => void;
   onOpenExtension: () => void;
   selectedEvent: DemoEvent | null;
   onSelectEvent: (ev: DemoEvent | null) => void;
@@ -61,13 +62,30 @@ export const CalendarPreview: React.FC<CalendarPreviewProps> = ({
   events,
   onToggleStudio,
   onToggleCleanView,
+  onZoomHourHeight,
   onOpenExtension,
   selectedEvent,
   onSelectEvent,
 }) => {
+  const hourGridScrollRef = useRef<HTMLDivElement>(null);
   const accent = settings.enabled ? settings.accentColor : '#1A73E8';
   const showSidebar = !(settings.enabled && settings.cleanView);
   const weekStart = useMemo(() => getStartOfWeek(anchorDate), [anchorDate]);
+
+  useEffect(() => {
+    const el = hourGridScrollRef.current;
+    if (!el || !onZoomHourHeight) return;
+    const handleWheel = (e: WheelEvent) => {
+      if (!settings.enabled || !settings.mouseWheelZoom || !e.altKey) return;
+      e.preventDefault();
+      const delta = e.deltaY < 0 ? 4 : -4;
+      onZoomHourHeight(Math.max(36, Math.min(120, settings.weekHourHeight + delta)));
+    };
+    el.addEventListener('wheel', handleWheel, { passive: false });
+    return () => {
+      el.removeEventListener('wheel', handleWheel);
+    };
+  }, [onZoomHourHeight, settings.enabled, settings.mouseWheelZoom, settings.weekHourHeight, viewMode]);
 
   const calendarMap = useMemo(() => {
     const map = new Map<string, CalendarSource>();
@@ -582,7 +600,10 @@ export const CalendarPreview: React.FC<CalendarPreviewProps> = ({
               </div>
 
               {/* Scrollable Hour Grid */}
-              <div className="flex-1 min-h-0 overflow-y-auto chrona-scroll">
+              <div
+                ref={hourGridScrollRef}
+                className="flex-1 min-h-0 overflow-y-auto chrona-scroll"
+              >
                 <div className="flex relative" style={{ height: `${HOURS.length * hourHeight}px` }}>
                   {/* Time Axis */}
                   <div className="w-14 sm:w-16 shrink-0 select-none">
@@ -606,6 +627,8 @@ export const CalendarPreview: React.FC<CalendarPreviewProps> = ({
                     data-testid="calendar-grid"
                     data-hour-height={hourHeight}
                     data-columns={visibleWeekDays.length}
+                    data-grid-line-opacity={settings.gridLineOpacity}
+                    data-clean-view={settings.cleanView}
                   >
                     {visibleWeekDays.map((day, colIdx) => {
                       const dayOfWeek = day.getDay();

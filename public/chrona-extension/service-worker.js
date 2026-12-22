@@ -1,4 +1,4 @@
-// Chrona MV3 Background Service Worker (v1.4.0)
+// Chrona MV3 Background Service Worker (v1.4.1)
 // Local-first: uses chrome.storage.local only. Zero external network requests.
 
 const DEFAULT_SETTINGS = {

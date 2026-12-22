@@ -833,6 +833,9 @@ export const StudioPanel: React.FC<StudioPanelProps> = ({
                   ))}
                 </div>
                 {renderSlider('Hour height', settings.weekHourHeight, 36, 120, 2, `${settings.weekHourHeight}px`, (val) => onUpdate({ weekHourHeight: val }))}
+                <div className="pt-1">
+                  {renderToggle('Alt + wheel zoom', settings.mouseWheelZoom, (val) => onUpdate({ mouseWheelZoom: val }))}
+                </div>
               </>
             ))}
 
@@ -841,9 +844,10 @@ export const StudioPanel: React.FC<StudioPanelProps> = ({
               <>
                 {renderToggle('Show weekends', settings.showWeekends, (val) => onUpdate({ showWeekends: val }))}
                 {renderSlider('Weekend tint', Math.round(settings.weekendTintOpacity * 100), 0, 25, 1, `${Math.round(settings.weekendTintOpacity * 100)}%`, (val) => onUpdate({ weekendTintOpacity: val / 100 }))}
+                {renderSlider('Grid lines', Math.round(settings.gridLineOpacity * 100), 20, 100, 5, `${Math.round(settings.gridLineOpacity * 100)}%`, (val) => onUpdate({ gridLineOpacity: val / 100 }))}
                 {renderToggle('Dim past events', settings.pastEventDimming, (val) => onUpdate({ pastEventDimming: val }))}
                 {settings.pastEventDimming &&
-                  renderSlider('Past event opacity', Math.round(settings.pastEventOpacity * 100), 25, 90, 5, `${Math.round(settings.pastEventOpacity * 100)}%`, (val) => onUpdate({ pastEventOpacity: val / 100 }))}
+                  renderSlider('Past event opacity', Math.round(settings.pastEventOpacity * 100), 25, 90, 1, `${Math.round(settings.pastEventOpacity * 100)}%`, (val) => onUpdate({ pastEventOpacity: val / 100 }))}
                 <div className="mt-2 flex items-center justify-between py-1">
                   <label htmlFor="time-line-color" className="text-xs font-medium">
                     Current-time line color

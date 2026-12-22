@@ -78,7 +78,7 @@ export interface FontDef {
   stack: string;
 }
 
-export const CHRONA_VERSION = '1.4.0';
+export const CHRONA_VERSION = '1.4.1';
 
 export const DEFAULT_SETTINGS: ChronaSettings = {
   enabled: true,

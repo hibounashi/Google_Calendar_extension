@@ -1,7 +1,7 @@
 {
   "manifest_version": 3,
   "name": "Chrona — Your Calendar, Your Space",
-  "version": "1.4.0",
+  "version": "1.4.1",
   "description": "In-page Google Calendar customization studio with starter looks, tints, gradients, local photos, card styling, layout & focus tools. Local-first with zero calendar data collection.",
   "permissions": [
     "storage",

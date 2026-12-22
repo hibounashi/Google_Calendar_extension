@@ -1,4 +1,4 @@
-// Chrona Dynamic Theme & Layout Style Manager (v1.4.0, Trusted-Types safe)
+// Chrona Dynamic Theme & Layout Style Manager (v1.4.1, Trusted-Types safe)
 window.ChronaTints = [
   { id: 'default', name: 'Clean White', bg: '#FFFFFF', surface: '#FFFFFF', header: '#FFFFFF', sidebar: '#F8FAFC', dark: false },
   { id: 'soft-sky', name: 'Soft Sky', bg: '#E6EFFC', surface: '#F4F8FE', header: '#E9F1FD', sidebar: '#ECF3FD', dark: false },
@@ -205,6 +205,8 @@ window.ChronaStyleManager = {
     const lineWidth = cfg.currentTimeThickness || 2;
     const hourHeight = typeof cfg.weekHourHeight === 'number' ? cfg.weekHourHeight : 56;
     const pastOpacity = typeof cfg.pastEventOpacity === 'number' ? cfg.pastEventOpacity : 0.56;
+    const gridLineOpacity = typeof cfg.gridLineOpacity === 'number' ? cfg.gridLineOpacity : 0.6;
+    const gridLineColor = chronaRgba(isDark ? '#E2E8F0' : '#0F172A', (isDark ? 0.14 : 0.1) * gridLineOpacity / 0.6);
 
     const cardShadows = [];
     if (cfg.crispRim) cardShadows.push('inset 0 0 0 1px rgba(255,255,255,0.34)');
@@ -212,21 +214,19 @@ window.ChronaStyleManager = {
     if (cfg.accentBar) cardShadows.push('inset 3px 0 0 ' + accent);
 
     const rules = [
-      ':root { --chrona-accent: ' + accent + '; --chrona-card-radius: ' + radius + 'px; --chrona-card-opacity: ' + cardOpacity + '; --chrona-hour-height: ' + hourHeight + 'px; }',
+      ':root { --chrona-accent: ' + accent + '; --chrona-card-radius: ' + radius + 'px; --chrona-card-opacity: ' + cardOpacity + '; --chrona-hour-height: ' + hourHeight + 'px; --chrona-grid-line: ' + gridLineColor + '; }',
       'html, body.chrona-enabled { background: ' + bodyBg + ' !important; font-family: ' + fontStack + ' !important; }',
       'body.chrona-enabled [data-chrona-root="true"] { position: relative !important; z-index: 1 !important; background: transparent !important; }',
       'body.chrona-enabled [data-chrona-shell="true"] { background-color: transparent !important; }',
       'body.chrona-enabled [data-chrona-role="header"], body.chrona-enabled header[role="banner"] { position: relative; z-index: 2; background-color: ' + headerColor + ' !important; ' + (cfg.frostedGlass ? 'backdrop-filter: blur(12px); -webkit-backdrop-filter: blur(12px);' : '') + ' }',
       'body.chrona-enabled [data-chrona-role="sidebar"] { position: relative; z-index: 2; background-color: ' + sidebarColor + ' !important; ' + (cfg.frostedGlass ? 'backdrop-filter: blur(10px); -webkit-backdrop-filter: blur(10px);' : '') + ' }',
       'body.chrona-enabled [data-chrona-role="main"], body.chrona-enabled [data-chrona-role="grid"] { background-color: ' + chronaRgba(surfaceColor, gridAlpha) + ' !important; }',
-      // Event cards: keep text crisp by only applying subtle filter/backdrop instead of heavy opacity fade on inner text
+      'body.chrona-enabled [data-chrona-role="grid"] [role="gridcell"], body.chrona-enabled [data-chrona-role="grid"] [role="columnheader"] { border-color: ' + gridLineColor + ' !important; }',
       'body.chrona-enabled [data-eventchip], body.chrona-enabled [data-eventid]:not(:has([data-eventchip])) { border-radius: ' + radius + 'px !important; font-size: ' + (cfg.eventTitleSize || 12) + 'px !important; overflow: hidden; opacity: ' + Math.max(0.7, cardOpacity) + '; ' + (cfg.frostedGlass ? 'backdrop-filter: blur(8px); -webkit-backdrop-filter: blur(8px);' : '') + (cardShadows.length ? 'box-shadow: ' + cardShadows.join(', ') + ' !important;' : '') + (cfg.outlined ? 'outline: 1.5px solid ' + accent + ' !important; outline-offset: -1px;' : '') + ' }',
-      // Wire Hour height slider to Google Calendar time-slot containers safely
-      'body.chrona-enabled [data-chrona-role="grid"] [role="presentation"] > div[style*="height: 48px"], body.chrona-enabled [data-chrona-role="grid"] [role="presentation"] > div[style*="height:48px"] { min-height: ' + hourHeight + 'px !important; }',
-      // Past event dimming (Google Calendar exposes aria-hidden or muted styling on past chips)
-      cfg.pastEventDimming ? 'body.chrona-enabled [data-eventchip][data-past="true"] { opacity: ' + pastOpacity + ' !important; }' : '',
+      cfg.pastEventDimming ? 'body.chrona-enabled [data-eventchip][data-chrona-past="true"], body.chrona-enabled [data-eventid][data-chrona-past="true"] { opacity: ' + pastOpacity + ' !important; filter: saturate(0.8); }' : '',
       'body.chrona-enabled [data-chrona-weekend="true"] { background-color: ' + chronaRgba(isDark ? '#FFFFFF' : '#475569', cfg.weekendTintOpacity ?? 0.06) + ' !important; }',
-      'body.chrona-enabled [data-chrona-role="grid"] div[aria-hidden="true"][style*="border-top"] { border-top-color: ' + lineColor + ' !important; border-top-width: ' + lineWidth + 'px !important;' + (cfg.currentTimeGlow ? ' box-shadow: 0 0 8px ' + chronaRgba(lineColor, 0.55) + ';' : '') + ' }',
+      'body.chrona-enabled [data-chrona-now-line="true"], body.chrona-enabled [data-chrona-role="grid"] div[aria-hidden="true"][style*="border-top"] { border-top-color: ' + lineColor + ' !important; border-top-width: ' + lineWidth + 'px !important;' + (cfg.currentTimeGlow ? ' box-shadow: 0 0 8px ' + chronaRgba(lineColor, 0.55) + ';' : ' box-shadow: none;') + ' }',
+      'body.chrona-enabled [data-chrona-now-dot="true"] { background-color: ' + lineColor + ' !important;' + (cfg.currentTimeGlow ? ' box-shadow: 0 0 8px ' + chronaRgba(lineColor, 0.65) + ';' : ' box-shadow: none;') + ' }',
       cfg.cleanView ? 'body.chrona-enabled [data-chrona-role="sidebar"] { display: none !important; }' : '',
       cfg.showWeekends === false ? 'body.chrona-enabled [data-chrona-weekend="true"] { display: none !important; }' : '',
       isDark

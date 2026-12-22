@@ -9,8 +9,23 @@ export interface ExtensionFixItem {
 
 export const EXTENSION_FIXES: ExtensionFixItem[] = [
   {
+    id: 'scroll-preservation',
+    title: 'Fixed Studio jumping to top on changes',
+    detail: 'Changing any toggle, slider, color, or button near the bottom of Studio now keeps your exact scroll position.',
+  },
+  {
+    id: 'layout-rules-real',
+    title: 'Working Hour spacing, Past dimming & Time line',
+    detail: 'Upgraded the Google Calendar adapter to scale real hour rows/events, detect past events locally, and style both the current-time bar and dot.',
+  },
+  {
+    id: 'grid-and-wheel-zoom',
+    title: 'Added Grid lines slider & Alt + wheel zoom',
+    detail: 'All Layout controls are now wired end-to-end with live preview and exact 1% slider steps.',
+  },
+  {
     id: 'dark-studio',
-    title: 'Studio now matches Dark & Light mode',
+    title: 'Studio matches Dark, Light & System mode',
     detail: 'Switching to Midnight Glass, Deep Ocean, or Dark mode styles both Google Calendar and the Chrona Studio panel cleanly.',
   },
   {
@@ -19,34 +34,19 @@ export const EXTENSION_FIXES: ExtensionFixItem[] = [
     detail: 'Repaired a broken word-boundary character in the view-switcher matcher and clamped the toolbar pill so it never overlaps icons.',
   },
   {
-    id: 'hour-height',
-    title: 'Wired Hour height & past event dimming',
-    detail: 'Compact / Normal / Tall hour spacing and the dimming controls now actually style the calendar grid instead of sitting idle.',
-  },
-  {
-    id: 'card-text-contrast',
-    title: 'Crisp event text & safe opacity',
-    detail: 'Event card styling preserves readable text and protects Google Calendar icons in dark mode without harsh color overrides.',
-  },
-  {
     id: 'lossless-share',
     title: 'Complete Look Code import & export',
-    detail: 'CHRONA1 codes now preserve fonts, shadows, outlines, custom colors, weekend settings, and time-line styles with clear error messages.',
+    detail: 'CHRONA1 codes preserve fonts, shadows, outlines, custom colors, weekend settings, grid lines, and time-line styles with inline validation.',
   },
   {
     id: 'photo-compression',
-    title: 'Safe local photo resizing & error handling',
-    detail: 'Uploaded background photos are resized client-side before saving so they never silently fail Chrome storage limits.',
+    title: 'Safe local photo resizing & quota alerts',
+    detail: 'Uploaded background photos are resized client-side before saving, with clear error messages if browser storage fills up.',
   },
   {
     id: 'icons-included',
     title: 'Bundled extension icons (16, 48, 128px)',
     detail: 'Includes valid PNG icons referenced by manifest.json so Load unpacked works cleanly on the first try.',
-  },
-  {
-    id: 'accessible-shortcuts',
-    title: 'Accessible controls & smoother sliders',
-    detail: 'Added proper ARIA roles, Escape to close, debounced storage writes during slider drags, and Undo support after Reset.',
   },
 ];
 
@@ -478,21 +478,51 @@ window.ChronaAdapter = {
     return grid;
   },
 
+  decodeDateKey(raw) {
+    const k = parseInt(String(raw || ''), 10);
+    if (!Number.isFinite(k) || k <= 0) return null;
+    const year = 1970 + (k >> 9);
+    const month = ((k >> 5) & 15) - 1;
+    const day = k & 31;
+    if (month < 0 || month > 11 || day < 1 || day > 31) return null;
+    return new Date(year, month, day);
+  },
+
+  isWeekendText(text) {
+    const t = String(text || '').trim().toLowerCase();
+    return (
+      /^(sat|sun|sam|dim|sáb|sab|dom|sa|so|za|zo)\\b/.test(t) ||
+      t.startsWith('saturday') ||
+      t.startsWith('sunday') ||
+      t.startsWith('samedi') ||
+      t.startsWith('dimanche') ||
+      t.startsWith('sábado') ||
+      t.startsWith('domingo')
+    );
+  },
+
   tagWeekendColumns() {
     const headers = Array.from(document.querySelectorAll('[role="columnheader"]'));
     const weekendIndices = new Set();
     headers.forEach((el, idx) => {
-      const text = (el.textContent || '').trim().toLowerCase();
-      const isWeekend =
-        text.startsWith('sat') ||
-        text.startsWith('sun') ||
-        text.startsWith('sam') ||
-        text.startsWith('dim') ||
-        text.startsWith('sáb') ||
-        text.startsWith('dom');
+      const text = (el.textContent || el.getAttribute('aria-label') || '').trim();
+      const dt = this.decodeDateKey(el.getAttribute('data-datekey'));
+      const isWeekend = dt ? (dt.getDay() === 0 || dt.getDay() === 6) : this.isWeekendText(text);
       if (isWeekend) {
         this.setAttrIfChanged(el, 'data-chrona-weekend', 'true');
         weekendIndices.add(idx);
+      } else if (el.hasAttribute('data-chrona-weekend')) {
+        el.removeAttribute('data-chrona-weekend');
+      }
+    });
+
+    document.querySelectorAll('[data-datekey]').forEach((el) => {
+      if (el.getAttribute('role') === 'columnheader' || el.hasAttribute('data-eventid')) return;
+      const dt = this.decodeDateKey(el.getAttribute('data-datekey'));
+      if (!dt) return;
+      const isWeekend = dt.getDay() === 0 || dt.getDay() === 6;
+      if (isWeekend) {
+        this.setAttrIfChanged(el, 'data-chrona-weekend', 'true');
       } else if (el.hasAttribute('data-chrona-weekend')) {
         el.removeAttribute('data-chrona-weekend');
       }
@@ -506,10 +536,125 @@ window.ChronaAdapter = {
       targetCells.forEach((cell, i) => {
         if (weekendIndices.has(i)) {
           this.setAttrIfChanged(cell, 'data-chrona-weekend', 'true');
-        } else if (cell.hasAttribute('data-chrona-weekend')) {
+        } else if (cell.hasAttribute('data-chrona-weekend') && !cell.hasAttribute('data-datekey')) {
           cell.removeAttribute('data-chrona-weekend');
         }
       });
+    });
+  },
+
+  tagPastEvents() {
+    const now = new Date();
+    const todayStart = new Date(now.getFullYear(), now.getMonth(), now.getDate()).getTime();
+    const chips = document.querySelectorAll('[data-eventchip], [data-eventid]:not(:has([data-eventchip]))');
+    chips.forEach((chip) => {
+      let isPast = false;
+      const dateCarrier = chip.closest && chip.closest('[data-datekey]');
+      if (dateCarrier) {
+        const dt = this.decodeDateKey(dateCarrier.getAttribute('data-datekey'));
+        if (dt && dt.getTime() < todayStart) {
+          isPast = true;
+        }
+      }
+      if (!isPast) {
+        const label = (chip.getAttribute('aria-label') || chip.textContent || '').trim();
+        const dateMatch = label.match(/\\b(January|February|March|April|May|June|July|August|September|October|November|December)\\s+(\\d{1,2}),?\\s+(\\d{4})\\b/i);
+        if (dateMatch) {
+          const parsedDay = Date.parse(dateMatch[1] + ' ' + dateMatch[2] + ', ' + dateMatch[3]);
+          if (!Number.isNaN(parsedDay)) {
+            if (parsedDay < todayStart) {
+              isPast = true;
+            } else if (parsedDay === todayStart) {
+              const times = label.match(/(\\d{1,2})(?::(\\d{2}))?\\s*(am|pm)/gi);
+              if (times && times.length > 0) {
+                const lastTime = times[times.length - 1];
+                const tm = lastTime.match(/(\\d{1,2})(?::(\\d{2}))?\\s*(am|pm)/i);
+                if (tm) {
+                  let h = parseInt(tm[1], 10);
+                  const m = tm[2] ? parseInt(tm[2], 10) : 0;
+                  const mer = tm[3].toLowerCase();
+                  if (mer === 'pm' && h < 12) h += 12;
+                  if (mer === 'am' && h === 12) h = 0;
+                  const endMs = new Date(now.getFullYear(), now.getMonth(), now.getDate(), h, m).getTime();
+                  if (endMs < now.getTime()) isPast = true;
+                }
+              }
+            }
+          }
+        }
+      }
+      if (isPast) {
+        this.setAttrIfChanged(chip, 'data-chrona-past', 'true');
+      } else if (chip.hasAttribute('data-chrona-past')) {
+        chip.removeAttribute('data-chrona-past');
+      }
+    });
+  },
+
+  tagCurrentTimeLine() {
+    const grid = document.querySelector('[data-chrona-role="grid"]') || document.querySelector('[role="main"]');
+    if (!grid) return;
+    const candidates = grid.querySelectorAll('div[aria-hidden="true"], span[aria-hidden="true"]');
+    candidates.forEach((el) => {
+      const style = el.style;
+      const cs = window.getComputedStyle ? window.getComputedStyle(el) : null;
+      if (!style) return;
+      const rect = el.getBoundingClientRect ? el.getBoundingClientRect() : null;
+      if (!rect) return;
+      const hasBorderTop = Boolean(style.borderTopWidth && parseFloat(style.borderTopWidth) > 0 && parseFloat(style.borderTopWidth) <= 6);
+      const isThinBar = rect.width >= 32 && rect.height >= 1 && rect.height <= 6 && (hasBorderTop || (cs && cs.backgroundColor && cs.backgroundColor !== 'rgba(0, 0, 0, 0)' && cs.backgroundColor !== 'transparent'));
+      if (isThinBar && style.top) {
+        this.setAttrIfChanged(el, 'data-chrona-now-line', 'true');
+      } else if (rect.width >= 6 && rect.width <= 16 && Math.abs(rect.width - rect.height) <= 2 && cs && cs.borderRadius && parseFloat(cs.borderRadius) >= 4 && style.backgroundColor && style.top) {
+        this.setAttrIfChanged(el, 'data-chrona-now-dot', 'true');
+      }
+    });
+  },
+
+  syncHourHeight(hourHeight, enabled) {
+    const grid = document.querySelector('[data-chrona-role="grid"]') || document.querySelector('[role="main"]');
+    if (!grid) return;
+    const baseHour = 48;
+    const targetHour = Number(hourHeight) || baseHour;
+    const shouldScale = Boolean(enabled) && Math.abs(targetHour - baseHour) >= 1;
+    const scale = targetHour / baseHour;
+
+    const scaledNodes = grid.querySelectorAll('[data-chrona-orig-height], [data-chrona-orig-top]');
+    if (!shouldScale) {
+      scaledNodes.forEach((el) => {
+        if (el.hasAttribute('data-chrona-orig-height')) {
+          el.style.height = el.getAttribute('data-chrona-orig-height') || '';
+          el.removeAttribute('data-chrona-orig-height');
+        }
+        if (el.hasAttribute('data-chrona-orig-top')) {
+          el.style.top = el.getAttribute('data-chrona-orig-top') || '';
+          el.removeAttribute('data-chrona-orig-top');
+        }
+      });
+      return;
+    }
+
+    // Scale hour slots, time-axis labels, event chips, and now-line vertically together
+    const items = grid.querySelectorAll('[data-eventchip], [data-eventid], [data-chrona-now-line="true"], [data-chrona-now-dot="true"], div[style*="height: 48px"], div[style*="height:48px"]');
+    items.forEach((el) => {
+      if (el.style && el.style.height && el.style.height.endsWith('px')) {
+        if (!el.hasAttribute('data-chrona-orig-height')) {
+          el.setAttribute('data-chrona-orig-height', el.style.height);
+        }
+        const origH = parseFloat(el.getAttribute('data-chrona-orig-height') || '');
+        if (Number.isFinite(origH) && origH >= 12) {
+          el.style.height = Math.round(origH * scale) + 'px';
+        }
+      }
+      if (el.style && el.style.top && el.style.top.endsWith('px')) {
+        if (!el.hasAttribute('data-chrona-orig-top')) {
+          el.setAttribute('data-chrona-orig-top', el.style.top);
+        }
+        const origT = parseFloat(el.getAttribute('data-chrona-orig-top') || '');
+        if (Number.isFinite(origT) && origT >= 0) {
+          el.style.top = Math.round(origT * scale) + 'px';
+        }
+      }
     });
   },
 
@@ -532,6 +677,8 @@ window.ChronaAdapter = {
     this.findSidebar();
     this.findGrid();
     this.tagWeekendColumns();
+    this.tagPastEvents();
+    this.tagCurrentTimeLine();
   },
 };
 `;
@@ -779,6 +926,8 @@ window.ChronaStyleManager = {
     const lineWidth = cfg.currentTimeThickness || 2;
     const hourHeight = typeof cfg.weekHourHeight === 'number' ? cfg.weekHourHeight : 56;
     const pastOpacity = typeof cfg.pastEventOpacity === 'number' ? cfg.pastEventOpacity : 0.56;
+    const gridLineOpacity = typeof cfg.gridLineOpacity === 'number' ? cfg.gridLineOpacity : 0.6;
+    const gridLineColor = chronaRgba(isDark ? '#E2E8F0' : '#0F172A', (isDark ? 0.14 : 0.1) * gridLineOpacity / 0.6);
 
     const cardShadows = [];
     if (cfg.crispRim) cardShadows.push('inset 0 0 0 1px rgba(255,255,255,0.34)');
@@ -786,21 +935,19 @@ window.ChronaStyleManager = {
     if (cfg.accentBar) cardShadows.push('inset 3px 0 0 ' + accent);
 
     const rules = [
-      ':root { --chrona-accent: ' + accent + '; --chrona-card-radius: ' + radius + 'px; --chrona-card-opacity: ' + cardOpacity + '; --chrona-hour-height: ' + hourHeight + 'px; }',
+      ':root { --chrona-accent: ' + accent + '; --chrona-card-radius: ' + radius + 'px; --chrona-card-opacity: ' + cardOpacity + '; --chrona-hour-height: ' + hourHeight + 'px; --chrona-grid-line: ' + gridLineColor + '; }',
       'html, body.chrona-enabled { background: ' + bodyBg + ' !important; font-family: ' + fontStack + ' !important; }',
       'body.chrona-enabled [data-chrona-root="true"] { position: relative !important; z-index: 1 !important; background: transparent !important; }',
       'body.chrona-enabled [data-chrona-shell="true"] { background-color: transparent !important; }',
       'body.chrona-enabled [data-chrona-role="header"], body.chrona-enabled header[role="banner"] { position: relative; z-index: 2; background-color: ' + headerColor + ' !important; ' + (cfg.frostedGlass ? 'backdrop-filter: blur(12px); -webkit-backdrop-filter: blur(12px);' : '') + ' }',
       'body.chrona-enabled [data-chrona-role="sidebar"] { position: relative; z-index: 2; background-color: ' + sidebarColor + ' !important; ' + (cfg.frostedGlass ? 'backdrop-filter: blur(10px); -webkit-backdrop-filter: blur(10px);' : '') + ' }',
       'body.chrona-enabled [data-chrona-role="main"], body.chrona-enabled [data-chrona-role="grid"] { background-color: ' + chronaRgba(surfaceColor, gridAlpha) + ' !important; }',
-      // Event cards: keep text crisp by only applying subtle filter/backdrop instead of heavy opacity fade on inner text
+      'body.chrona-enabled [data-chrona-role="grid"] [role="gridcell"], body.chrona-enabled [data-chrona-role="grid"] [role="columnheader"] { border-color: ' + gridLineColor + ' !important; }',
       'body.chrona-enabled [data-eventchip], body.chrona-enabled [data-eventid]:not(:has([data-eventchip])) { border-radius: ' + radius + 'px !important; font-size: ' + (cfg.eventTitleSize || 12) + 'px !important; overflow: hidden; opacity: ' + Math.max(0.7, cardOpacity) + '; ' + (cfg.frostedGlass ? 'backdrop-filter: blur(8px); -webkit-backdrop-filter: blur(8px);' : '') + (cardShadows.length ? 'box-shadow: ' + cardShadows.join(', ') + ' !important;' : '') + (cfg.outlined ? 'outline: 1.5px solid ' + accent + ' !important; outline-offset: -1px;' : '') + ' }',
-      // Wire Hour height slider to Google Calendar time-slot containers safely
-      'body.chrona-enabled [data-chrona-role="grid"] [role="presentation"] > div[style*="height: 48px"], body.chrona-enabled [data-chrona-role="grid"] [role="presentation"] > div[style*="height:48px"] { min-height: ' + hourHeight + 'px !important; }',
-      // Past event dimming (Google Calendar exposes aria-hidden or muted styling on past chips)
-      cfg.pastEventDimming ? 'body.chrona-enabled [data-eventchip][data-past="true"] { opacity: ' + pastOpacity + ' !important; }' : '',
+      cfg.pastEventDimming ? 'body.chrona-enabled [data-eventchip][data-chrona-past="true"], body.chrona-enabled [data-eventid][data-chrona-past="true"] { opacity: ' + pastOpacity + ' !important; filter: saturate(0.8); }' : '',
       'body.chrona-enabled [data-chrona-weekend="true"] { background-color: ' + chronaRgba(isDark ? '#FFFFFF' : '#475569', cfg.weekendTintOpacity ?? 0.06) + ' !important; }',
-      'body.chrona-enabled [data-chrona-role="grid"] div[aria-hidden="true"][style*="border-top"] { border-top-color: ' + lineColor + ' !important; border-top-width: ' + lineWidth + 'px !important;' + (cfg.currentTimeGlow ? ' box-shadow: 0 0 8px ' + chronaRgba(lineColor, 0.55) + ';' : '') + ' }',
+      'body.chrona-enabled [data-chrona-now-line="true"], body.chrona-enabled [data-chrona-role="grid"] div[aria-hidden="true"][style*="border-top"] { border-top-color: ' + lineColor + ' !important; border-top-width: ' + lineWidth + 'px !important;' + (cfg.currentTimeGlow ? ' box-shadow: 0 0 8px ' + chronaRgba(lineColor, 0.55) + ';' : ' box-shadow: none;') + ' }',
+      'body.chrona-enabled [data-chrona-now-dot="true"] { background-color: ' + lineColor + ' !important;' + (cfg.currentTimeGlow ? ' box-shadow: 0 0 8px ' + chronaRgba(lineColor, 0.65) + ';' : ' box-shadow: none;') + ' }',
       cfg.cleanView ? 'body.chrona-enabled [data-chrona-role="sidebar"] { display: none !important; }' : '',
       cfg.showWeekends === false ? 'body.chrona-enabled [data-chrona-weekend="true"] { display: none !important; }' : '',
       isDark
@@ -826,9 +973,11 @@ window.ChronaStudioUI = (function () {
   let activeTab = 'look';
   let openSection = 'cards';
   let carouselOffset = 0;
+  let lastBodyScrollTop = 0;
   let shareMessage = '';
   let shareIsError = false;
   let photoMessage = '';
+  let storageError = '';
   let importDraft = '';
   let toolbarBtnRef = null;
   let resizeBound = false;
@@ -1209,7 +1358,7 @@ window.ChronaStudioUI = (function () {
         ])
       )),
       sliderField('Corner radius', curRadius, 0, 20, 1, (v) => v + 'px', (v, skip) => onUpdate({ cornerRadius: v }, skip)),
-      sliderField('Card opacity', Math.round((state.cardOpacity ?? 0.92) * 100), 45, 100, 2, (v) => v + '%', (v, skip) => onUpdate({ cardOpacity: v / 100 }, skip)),
+      sliderField('Card opacity', Math.round((state.cardOpacity ?? 0.92) * 100), 45, 100, 1, (v) => v + '%', (v, skip) => onUpdate({ cardOpacity: v / 100 }, skip)),
       toggleRow('Soft shadow', Boolean(state.softShadow), (v) => onUpdate({ softShadow: v })),
       toggleRow('Outlined style', Boolean(state.outlined), (v) => onUpdate({ outlined: v })),
       sliderField('Event title size', state.eventTitleSize ?? 12, 10, 16, 0.5, (v) => v + 'px', (v, skip) => onUpdate({ eventTitleSize: v }, skip)),
@@ -1289,12 +1438,14 @@ window.ChronaStudioUI = (function () {
           el('button', { type: 'button', className: 'seg-btn' + (state.weekHourHeight === px ? ' active' : ''), onClick: () => onUpdate({ weekHourHeight: px }) }, lbl)
         )),
         sliderField('Hour height', state.weekHourHeight || 56, 36, 120, 2, (v) => v + 'px', (v, skip) => onUpdate({ weekHourHeight: v }, skip)),
+        toggleRow('Alt + wheel zoom', state.mouseWheelZoom !== false, (v) => onUpdate({ mouseWheelZoom: v })),
       ]),
       accordion('grid', 'Weekends & time line', state.showWeekends === false ? 'Hidden' : 'Visible', [
         toggleRow('Show weekends', state.showWeekends !== false, (v) => onUpdate({ showWeekends: v })),
         sliderField('Weekend tint', Math.round((state.weekendTintOpacity ?? 0.06) * 100), 0, 25, 1, (v) => v + '%', (v, skip) => onUpdate({ weekendTintOpacity: v / 100 }, skip)),
+        sliderField('Grid lines', Math.round((state.gridLineOpacity ?? 0.6) * 100), 20, 100, 5, (v) => v + '%', (v, skip) => onUpdate({ gridLineOpacity: v / 100 }, skip)),
         toggleRow('Dim past events', Boolean(state.pastEventDimming), (v) => onUpdate({ pastEventDimming: v })),
-        state.pastEventDimming ? sliderField('Past opacity', Math.round((state.pastEventOpacity ?? 0.56) * 100), 25, 90, 5, (v) => v + '%', (v, skip) => onUpdate({ pastEventOpacity: v / 100 }, skip)) : null,
+        state.pastEventDimming ? sliderField('Past opacity', Math.round((state.pastEventOpacity ?? 0.56) * 100), 25, 90, 1, (v) => v + '%', (v, skip) => onUpdate({ pastEventOpacity: v / 100 }, skip)) : null,
         el('div', { className: 'color-row' }, [el('span', {}, 'Current-time line color'), lineColorPick]),
         sliderField('Line thickness', state.currentTimeThickness ?? 2, 1, 5, 1, (v) => v + 'px', (v, skip) => onUpdate({ currentTimeThickness: v }, skip)),
         toggleRow('Time-line glow', Boolean(state.currentTimeGlow), (v) => onUpdate({ currentTimeGlow: v })),
@@ -1373,6 +1524,12 @@ window.ChronaStudioUI = (function () {
 
   function render() {
     if (!contentRoot) return;
+    // Preserve exact scroll position across re-renders so toggling controls near the bottom NEVER jumps to the top
+    const prevBody = contentRoot.querySelector('.body');
+    if (prevBody) lastBodyScrollTop = prevBody.scrollTop;
+    const prevStrip = contentRoot.querySelector('.preset-strip');
+    if (prevStrip) carouselOffset = prevStrip.scrollLeft;
+
     clearNode(contentRoot);
 
     const isDark = window.ChronaStyleManager && window.ChronaStyleManager.isDark(state);
@@ -1394,6 +1551,13 @@ window.ChronaStudioUI = (function () {
     applyToolbarPosition(btn);
     contentRoot.appendChild(btn);
 
+    const bodyNodes = activeTab === 'look' ? buildLookContent() : buildLayoutContent();
+    if (storageError) {
+      bodyNodes.unshift(el('p', { className: 'note err', role: 'alert', style: { marginBottom: '8px' } }, storageError));
+    }
+    const bodyEl = el('div', { className: 'body' }, bodyNodes);
+    bodyEl.addEventListener('scroll', () => { lastBodyScrollTop = bodyEl.scrollTop; });
+
     const panel = el('div', { className: 'panel ' + dock + (isDark ? ' dark' : '') + (isOpen ? '' : ' hidden'), role: 'dialog', 'aria-label': 'Chrona Studio' }, [
       el('div', { className: 'header' }, [
         el('div', { className: 'brand' }, [
@@ -1406,16 +1570,17 @@ window.ChronaStudioUI = (function () {
         ]),
       ]),
       el('div', { className: 'top-tabs', role: 'tablist' }, [
-        el('button', { type: 'button', role: 'tab', 'aria-selected': String(activeTab === 'look'), className: 'top-tab' + (activeTab === 'look' ? ' active' : ''), onClick: () => { activeTab = 'look'; openSection = 'cards'; render(); } }, 'Look'),
-        el('button', { type: 'button', role: 'tab', 'aria-selected': String(activeTab === 'layout'), className: 'top-tab' + (activeTab === 'layout' ? ' active' : ''), onClick: () => { activeTab = 'layout'; openSection = 'hours'; render(); } }, 'Layout'),
+        el('button', { type: 'button', role: 'tab', 'aria-selected': String(activeTab === 'look'), className: 'top-tab' + (activeTab === 'look' ? ' active' : ''), onClick: () => { activeTab = 'look'; openSection = 'cards'; lastBodyScrollTop = 0; render(); } }, 'Look'),
+        el('button', { type: 'button', role: 'tab', 'aria-selected': String(activeTab === 'layout'), className: 'top-tab' + (activeTab === 'layout' ? ' active' : ''), onClick: () => { activeTab = 'layout'; openSection = 'hours'; lastBodyScrollTop = 0; render(); } }, 'Layout'),
       ]),
-      el('div', { className: 'body' }, activeTab === 'look' ? buildLookContent() : buildLayoutContent()),
+      bodyEl,
       el('div', { className: 'footer' }, [
         el('span', {}, ['Toggle: ', el('span', { className: 'kbd' }, 'Alt+S')]),
         el('button', { type: 'button', className: 'link-btn', style: { color: accent }, onClick: () => onResetAll && onResetAll() }, 'Reset all'),
       ]),
     ]);
     contentRoot.appendChild(panel);
+    bodyEl.scrollTop = lastBodyScrollTop;
   }
 
   return {
@@ -1447,6 +1612,10 @@ window.ChronaStudioUI = (function () {
       }
       render();
     },
+    setStorageError(msg) {
+      storageError = msg || '';
+      render();
+    },
     ensureToolbarButton,
   };
 })();
@@ -1475,12 +1644,20 @@ const CONTENT_INDEX_JS = `// Chrona Content Script Entry Point (v${CHRONA_VERSIO
   let state = { ...DEFAULT_STATE };
   let lastSavedJson = '';
   let saveTimer = null;
+  let isSyncing = false;
 
   function syncStyles() {
-    window.ChronaAdapter.tagRegions();
-    window.ChronaStyleManager.apply(state);
-    if (window.ChronaStudioUI && window.ChronaStudioUI.ensureToolbarButton) {
-      window.ChronaStudioUI.ensureToolbarButton();
+    if (isSyncing) return;
+    isSyncing = true;
+    try {
+      window.ChronaAdapter.tagRegions();
+      window.ChronaAdapter.syncHourHeight(state.weekHourHeight, state.enabled !== false);
+      window.ChronaStyleManager.apply(state);
+      if (window.ChronaStudioUI && window.ChronaStudioUI.ensureToolbarButton) {
+        window.ChronaStudioUI.ensureToolbarButton();
+      }
+    } finally {
+      isSyncing = false;
     }
   }
 
@@ -1491,7 +1668,11 @@ const CONTENT_INDEX_JS = `// Chrona Content Script Entry Point (v${CHRONA_VERSIO
     lastSavedJson = serialized;
     chrome.storage.local.set({ chronaSettings: state }, () => {
       if (chrome.runtime && chrome.runtime.lastError) {
-        console.warn('[Chrona] Could not persist settings:', chrome.runtime.lastError.message);
+        if (window.ChronaStudioUI && window.ChronaStudioUI.setStorageError) {
+          window.ChronaStudioUI.setStorageError('Storage limit reached. Try removing or using a smaller background photo.');
+        }
+      } else if (window.ChronaStudioUI && window.ChronaStudioUI.setStorageError) {
+        window.ChronaStudioUI.setStorageError('');
       }
     });
   }
@@ -1550,6 +1731,18 @@ const CONTENT_INDEX_JS = `// Chrona Content Script Entry Point (v${CHRONA_VERSIO
     sendResponse({ ok: true });
   });
 
+  window.addEventListener('wheel', (e) => {
+    if (!state.enabled || state.mouseWheelZoom === false || !e.altKey) return;
+    const grid = document.querySelector('[data-chrona-role="grid"]') || document.querySelector('[role="main"]');
+    if (!grid || !grid.contains(e.target)) return;
+    e.preventDefault();
+    const delta = e.deltaY < 0 ? 4 : -4;
+    const next = Math.max(36, Math.min(120, (Number(state.weekHourHeight) || 56) + delta));
+    commit({ weekHourHeight: next }, true);
+    if (saveTimer) clearTimeout(saveTimer);
+    saveTimer = setTimeout(flushSave, 180);
+  }, { passive: false });
+
   window.addEventListener('keydown', (e) => {
     const tag = (e.target && e.target.tagName) || '';
     if (tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT') return;
@@ -1572,13 +1765,14 @@ const CONTENT_INDEX_JS = `// Chrona Content Script Entry Point (v${CHRONA_VERSIO
 const README_MD = `# Chrona — Your Calendar, Your Space (Chrome MV3 Extension v${CHRONA_VERSION})
 
 ## What's Fixed in v${CHRONA_VERSION}
-- Studio panel now cleanly adapts to both Light and Dark mode.
-- Repaired the view-switcher matcher bug and clamped toolbar pill positioning.
-- Wired Hour height spacing and past event dimming to the calendar grid.
+- Preserves Studio panel scroll position on every change (no more jumping back to the top).
+- Real Google Calendar Hour spacing scaling (keeps grid rows, events, and time line aligned).
+- Real past-event detection via local datekey/aria-label parsing (zero data leaves the page).
+- Styles both the current-time bar and circular dot with custom color, thickness, and glow.
+- Added Grid lines opacity slider, Alt + wheel zoom, and exact 1% slider steps.
+- Full Dark / Light / System parity inside both Calendar and Studio.
 - Complete lossless Look Code (\`CHRONA1:...\`) import/export with inline validation.
-- Client-side photo resizing & storage quota protection.
 - Bundled valid PNG icons (\`icons/icon16.png\`, \`icons/icon48.png\`, \`icons/icon128.png\`).
-- Debounced storage writes for smooth slider dragging and accessible ARIA roles.
 
 ## Install Locally
 1. Unzip this archive to a local folder.

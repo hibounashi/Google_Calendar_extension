@@ -1,13 +1,14 @@
-# Chrona — Your Calendar, Your Space (Chrome MV3 Extension v1.4.0)
+# Chrona — Your Calendar, Your Space (Chrome MV3 Extension v1.4.1)
 
-## What's Fixed in v1.4.0
-- Studio panel now cleanly adapts to both Light and Dark mode.
-- Repaired the view-switcher matcher bug and clamped toolbar pill positioning.
-- Wired Hour height spacing and past event dimming to the calendar grid.
+## What's Fixed in v1.4.1
+- Preserves Studio panel scroll position on every change (no more jumping back to the top).
+- Real Google Calendar Hour spacing scaling (keeps grid rows, events, and time line aligned).
+- Real past-event detection via local datekey/aria-label parsing (zero data leaves the page).
+- Styles both the current-time bar and circular dot with custom color, thickness, and glow.
+- Added Grid lines opacity slider, Alt + wheel zoom, and exact 1% slider steps.
+- Full Dark / Light / System parity inside both Calendar and Studio.
 - Complete lossless Look Code (`CHRONA1:...`) import/export with inline validation.
-- Client-side photo resizing & storage quota protection.
 - Bundled valid PNG icons (`icons/icon16.png`, `icons/icon48.png`, `icons/icon128.png`).
-- Debounced storage writes for smooth slider dragging and accessible ARIA roles.
 
 ## Install Locally
 1. Unzip this archive to a local folder.

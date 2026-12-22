@@ -57,13 +57,17 @@ export default function App() {
     }
   }, []);
 
-  // Track system dark-mode preference
+  // Track system dark-mode preference (with fallback for older browsers)
   useEffect(() => {
     if (!window.matchMedia) return;
     const mq = window.matchMedia('(prefers-color-scheme: dark)');
     const handler = (e: MediaQueryListEvent) => setSystemPrefersDark(e.matches);
-    mq.addEventListener('change', handler);
-    return () => mq.removeEventListener('change', handler);
+    if (mq.addEventListener) {
+      mq.addEventListener('change', handler);
+      return () => mq.removeEventListener('change', handler);
+    }
+    mq.addListener(handler);
+    return () => mq.removeListener(handler);
   }, []);
 
   const theme = useMemo(
@@ -215,6 +219,7 @@ export default function App() {
         events={DEMO_EVENTS}
         onToggleStudio={() => updateSettings({ panelOpen: !settings.panelOpen })}
         onToggleCleanView={() => updateSettings({ cleanView: !settings.cleanView })}
+        onZoomHourHeight={(nextHeight) => updateSettings({ weekHourHeight: nextHeight })}
         onOpenExtension={() => setExtensionModalOpen(true)}
         selectedEvent={selectedEvent}
         onSelectEvent={setSelectedEvent}

@@ -48,3 +48,44 @@ test('buildExtensionZipBytes produces a valid ZIP archive with PK header and EOC
   // End of central directory PK\x05\x06 at last 22 bytes
   assert.deepEqual(Array.from(zip.subarray(zip.length - 22, zip.length - 18)), [0x50, 0x4b, 0x05, 0x06]);
 });
+
+test('extension v1.4.1 includes scroll preservation, Layout adapter helpers, and version parity', () => {
+  const entries = getExtensionEntries();
+  const byName = new Map(entries.map((e) => [e.name, e.content]));
+
+  const manifest = JSON.parse(String(byName.get('manifest.json'))) as { version: string };
+  assert.equal(manifest.version, '1.4.1');
+
+  const studioUi = String(byName.get('content/studio-ui.js'));
+  assert.match(studioUi, /lastBodyScrollTop/);
+  assert.match(studioUi, /bodyEl\.scrollTop\s*=\s*lastBodyScrollTop/);
+  assert.match(studioUi, /Grid lines/);
+  assert.match(studioUi, /Alt \+ wheel zoom/);
+  assert.match(studioUi, /setStorageError/);
+
+  const adapter = String(byName.get('content/calendar-adapter.js'));
+  assert.match(adapter, /decodeDateKey\s*\(/);
+  assert.match(adapter, /tagWeekendColumns\s*\(/);
+  assert.match(adapter, /tagPastEvents\s*\(/);
+  assert.match(adapter, /tagCurrentTimeLine\s*\(/);
+  assert.match(adapter, /syncHourHeight\s*\(/);
+
+  // Ensure no accidental literal backspace (\x08) instead of \b in any JS file
+  for (const [name, content] of byName.entries()) {
+    if (name.endsWith('.js')) {
+      assert.equal(String(content).includes('\x08'), false, `Unexpected backspace char in ${name}`);
+    }
+  }
+
+  const styleManager = String(byName.get('content/style-manager.js'));
+  assert.match(styleManager, /--chrona-grid-line/);
+  assert.match(styleManager, /data-chrona-past/);
+  assert.match(styleManager, /data-chrona-now-line/);
+  assert.match(styleManager, /data-chrona-now-dot/);
+
+  const indexJs = String(byName.get('content/index.js'));
+  assert.match(indexJs, /syncHourHeight/);
+  assert.match(indexJs, /setStorageError/);
+  assert.match(indexJs, /isSyncing/);
+});
+

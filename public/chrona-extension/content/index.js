@@ -1,6 +1,6 @@
-// Chrona Content Script Entry Point (v1.4.0, hot-upgrade safe)
+// Chrona Content Script Entry Point (v1.4.1, hot-upgrade safe)
 (function initChrona() {
-  const CHRONA_VERSION = '1.4.0';
+  const CHRONA_VERSION = '1.4.1';
   if (!window.ChronaAdapter || !window.ChronaAdapter.isCalendarPage()) return;
   if (window.__CHRONA_INITIALIZED__ && window.__CHRONA_VERSION__ === CHRONA_VERSION) {
     chrome.storage.local.get(['chronaSettings'], (res) => {
@@ -60,12 +60,20 @@
   let state = { ...DEFAULT_STATE };
   let lastSavedJson = '';
   let saveTimer = null;
+  let isSyncing = false;
 
   function syncStyles() {
-    window.ChronaAdapter.tagRegions();
-    window.ChronaStyleManager.apply(state);
-    if (window.ChronaStudioUI && window.ChronaStudioUI.ensureToolbarButton) {
-      window.ChronaStudioUI.ensureToolbarButton();
+    if (isSyncing) return;
+    isSyncing = true;
+    try {
+      window.ChronaAdapter.tagRegions();
+      window.ChronaAdapter.syncHourHeight(state.weekHourHeight, state.enabled !== false);
+      window.ChronaStyleManager.apply(state);
+      if (window.ChronaStudioUI && window.ChronaStudioUI.ensureToolbarButton) {
+        window.ChronaStudioUI.ensureToolbarButton();
+      }
+    } finally {
+      isSyncing = false;
     }
   }
 
@@ -76,7 +84,11 @@
     lastSavedJson = serialized;
     chrome.storage.local.set({ chronaSettings: state }, () => {
       if (chrome.runtime && chrome.runtime.lastError) {
-        console.warn('[Chrona] Could not persist settings:', chrome.runtime.lastError.message);
+        if (window.ChronaStudioUI && window.ChronaStudioUI.setStorageError) {
+          window.ChronaStudioUI.setStorageError('Storage limit reached. Try removing or using a smaller background photo.');
+        }
+      } else if (window.ChronaStudioUI && window.ChronaStudioUI.setStorageError) {
+        window.ChronaStudioUI.setStorageError('');
       }
     });
   }
@@ -134,6 +146,18 @@
     else if (msg.command === 'jump-to-now') jumpToNow();
     sendResponse({ ok: true });
   });
+
+  window.addEventListener('wheel', (e) => {
+    if (!state.enabled || state.mouseWheelZoom === false || !e.altKey) return;
+    const grid = document.querySelector('[data-chrona-role="grid"]') || document.querySelector('[role="main"]');
+    if (!grid || !grid.contains(e.target)) return;
+    e.preventDefault();
+    const delta = e.deltaY < 0 ? 4 : -4;
+    const next = Math.max(36, Math.min(120, (Number(state.weekHourHeight) || 56) + delta));
+    commit({ weekHourHeight: next }, true);
+    if (saveTimer) clearTimeout(saveTimer);
+    saveTimer = setTimeout(flushSave, 180);
+  }, { passive: false });
 
   window.addEventListener('keydown', (e) => {
     const tag = (e.target && e.target.tagName) || '';
