@@ -1,0 +1,7 @@
+/* Chrona Base Stylesheet — Dynamic rules are managed cleanly by content/style-manager.js */
+:root {
+  --chrona-accent: #0F766E;
+  --chrona-card-radius: 8px;
+  --chrona-card-opacity: 0.92;
+  --chrona-hour-height: 56px;
+}

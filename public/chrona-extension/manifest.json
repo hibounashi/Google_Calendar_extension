@@ -1,0 +1,68 @@
+{
+  "manifest_version": 3,
+  "name": "Chrona — Your Calendar, Your Space",
+  "version": "1.4.0",
+  "description": "In-page Google Calendar customization studio with starter looks, tints, gradients, local photos, card styling, layout & focus tools. Local-first with zero calendar data collection.",
+  "permissions": [
+    "storage",
+    "scripting"
+  ],
+  "host_permissions": [
+    "https://calendar.google.com/*"
+  ],
+  "background": {
+    "service_worker": "service-worker.js"
+  },
+  "action": {
+    "default_title": "Chrona Studio (Alt+S)",
+    "default_popup": "popup.html",
+    "default_icon": {
+      "16": "icons/icon16.png",
+      "48": "icons/icon48.png",
+      "128": "icons/icon128.png"
+    }
+  },
+  "icons": {
+    "16": "icons/icon16.png",
+    "48": "icons/icon48.png",
+    "128": "icons/icon128.png"
+  },
+  "content_scripts": [
+    {
+      "matches": [
+        "https://calendar.google.com/*"
+      ],
+      "css": [
+        "styles/chrona.css"
+      ],
+      "js": [
+        "content/calendar-adapter.js",
+        "content/style-manager.js",
+        "content/dom-observer.js",
+        "content/studio-ui.js",
+        "content/index.js"
+      ],
+      "run_at": "document_idle"
+    }
+  ],
+  "commands": {
+    "toggle-studio": {
+      "suggested_key": {
+        "default": "Alt+S"
+      },
+      "description": "Open or close Chrona Studio panel"
+    },
+    "toggle-clean-view": {
+      "suggested_key": {
+        "default": "Alt+Z"
+      },
+      "description": "Toggle Clean View mode"
+    },
+    "jump-to-now": {
+      "suggested_key": {
+        "default": "Alt+N"
+      },
+      "description": "Jump to the current date and time"
+    }
+  }
+}

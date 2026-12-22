@@ -1,0 +1,6 @@
+{
+  "name": "Chrona Studio",
+  "description": "Easy, reliable customization studio and live preview for the Chrona Google Calendar Chrome extension, with a downloadable fixed MV3 extension package.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}

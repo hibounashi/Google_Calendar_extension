@@ -1,0 +1,50 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <title>Chrona</title>
+    <style>
+      * { box-sizing: border-box; }
+      body { width: 276px; margin: 0; padding: 14px; font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif; background: #FFFFFF; color: #0F172A; }
+      .head { display: flex; align-items: center; gap: 9px; margin-bottom: 10px; }
+      .logo { width: 26px; height: 26px; border-radius: 8px; background: #0F766E; color: #fff; font-weight: 700; font-size: 13px; display: flex; align-items: center; justify-content: center; }
+      h1 { font-size: 15px; margin: 0; line-height: 1.1; }
+      .sub { font-size: 11px; color: #64748B; margin: 2px 0 0; }
+      .status { font-size: 11px; padding: 7px 10px; border-radius: 8px; background: #F1F5F9; color: #334155; margin-bottom: 10px; line-height: 1.35; }
+      .status.ok { background: #ECFDF5; color: #065F46; }
+      .status.warn { background: #FFFBEB; color: #92400E; }
+      .quick-looks { display: grid; grid-template-columns: repeat(2, 1fr); gap: 6px; margin-bottom: 10px; }
+      .look-btn { display: flex; align-items: center; gap: 6px; padding: 6px 8px; border: 1px solid #E2E8F0; border-radius: 8px; background: #FFF; font-size: 11.5px; font-weight: 600; color: #0F172A; cursor: pointer; }
+      .look-btn:hover { background: #F8FAFC; }
+      .dot { width: 11px; height: 11px; border-radius: 999px; flex-shrink: 0; }
+      .row { display: flex; align-items: center; justify-content: space-between; padding: 7px 0; border-top: 1px solid #F1F5F9; font-size: 12px; cursor: pointer; }
+      .btn { width: 100%; margin-top: 9px; padding: 9px 12px; border: 0; border-radius: 9px; background: #0F766E; color: #FFFFFF; font-size: 12px; font-weight: 600; cursor: pointer; }
+      .btn:hover { opacity: 0.92; }
+      .btn.secondary { background: #F1F5F9; color: #0F172A; margin-top: 6px; }
+      .foot { margin-top: 10px; font-size: 10.5px; color: #64748B; text-align: center; }
+    </style>
+  </head>
+  <body>
+    <div class="head">
+      <div class="logo">C</div>
+      <div>
+        <h1>Chrona</h1>
+        <p class="sub">Your Calendar, Your Space</p>
+      </div>
+    </div>
+    <div id="status" class="status">Checking active tab…</div>
+    <div class="quick-looks">
+      <button type="button" class="look-btn" data-preset="coastal-glass"><span class="dot" style="background:#0F766E"></span>Coastal</button>
+      <button type="button" class="look-btn" data-preset="midnight-glass"><span class="dot" style="background:#1E293B"></span>Midnight</button>
+      <button type="button" class="look-btn" data-preset="warm-paper"><span class="dot" style="background:#D97706"></span>Paper</button>
+      <button type="button" class="look-btn" data-preset="lavender"><span class="dot" style="background:#6D4AFF"></span>Lavender</button>
+    </div>
+    <label class="row"><span>Enable Chrona</span><input type="checkbox" id="enabled" /></label>
+    <label class="row"><span>Clean View (Alt+Z)</span><input type="checkbox" id="cleanView" /></label>
+    <label class="row"><span>Show Weekends</span><input type="checkbox" id="showWeekends" /></label>
+    <button type="button" id="openStudio" class="btn">Open Chrona Studio (Alt+S)</button>
+    <button type="button" id="jumpNow" class="btn secondary">Jump to Today (Alt+N)</button>
+    <div class="foot">v1.3.2 · Local-first · Zero calendar data collected</div>
+    <script src="popup.js"></script>
+  </body>
+</html>
